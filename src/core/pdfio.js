@@ -103,6 +103,7 @@ const fontKey = (a) => (a.bold ? (a.italic ? 'HelveticaBoldOblique' : 'Helvetica
 /** Schriften und Bilder, die die Anmerkungen brauchen – je Ausgabedatei nur einmal eingebettet. */
 async function embedAssets(doc, pages) {
   const fonts = new Map(), images = new Map();
+  if (pages.some((p) => p.ocr?.length)) fonts.set('Helvetica', await doc.embedFont(StandardFonts.Helvetica));
   for (const a of pages.flatMap((p) => p.annots)) {
     if (a.type === 'text' && !fonts.has(fontKey(a))) fonts.set(fontKey(a), await doc.embedFont(StandardFonts[fontKey(a)]));
     if (a.type === 'image' && !images.has(a.data)) {
@@ -111,7 +112,36 @@ async function embedAssets(doc, pages) {
       images.set(a.data, { ref: im.ref, original: () => (jpg ? im.ref : (raw ??= doc.context.register(PDFRawStream.of(doc.context.obj({}), bytes)))) });
     }
   }
-  return { font: (a) => fonts.get(fontKey(a)), image: (a) => images.get(a.data) };
+  return { font: (a) => fonts.get(fontKey(a)), ocrFont: () => fonts.get('Helvetica'), image: (a) => images.get(a.data) };
+}
+function safeWinAnsi(font, text) {
+  try { font.encodeText(text); return text; } catch {
+    return [...text].map((ch) => { try { font.encodeText(ch); return ch; } catch { return '?'; } }).join('');
+  }
+}
+/** Bettet erkannten OCR-Text als unsichtbare, durchsuch- und kopierbare Textebene (3 Tr) ein. */
+function embedOcrLayer(doc, page, words, box, font) {
+  if (!words?.length || !font) return;
+  const ops = ['BT', '3 Tr', '/F1 1 Tf'];
+  for (const wd of words) {
+    if (!wd?.text?.trim() || !(wd.w > 0) || !(wd.h > 0)) continue;
+    const safeText = safeWinAnsi(font, wd.text.trim());
+    const fontSize = Math.max(1, wd.h * 0.85);
+    const nat = font.widthOfTextAtSize(safeText, fontSize);
+    const tz = nat > 0 ? Math.max(20, Math.min(400, (wd.w / nat) * 100)) : 100;
+    const px = box.x + wd.x;
+    const py = box.y + box.height - (wd.y + wd.h) + wd.h * 0.15;
+    const wordText = wd.eol ? safeText : `${safeText} `;
+    ops.push(`${f(tz)} Tz ${f(fontSize)} 0 0 ${f(fontSize)} ${f(px)} ${f(py)} Tm ${encodeLine(font, wordText)} Tj`);
+  }
+  if (ops.length <= 3) return;
+  ops.push('ET');
+  const ref = doc.context.register(doc.context.flateStream(ops.join('\n'), {
+    Type: 'XObject', Subtype: 'Form', BBox: [box.x, box.y, box.x + box.width, box.y + box.height],
+    Resources: { Font: { F1: font.ref } },
+  }));
+  page.node.normalize();
+  page.node.addContentStream(doc.context.register(doc.context.flateStream(`q /${page.node.newXObject('Ocr', ref).asString().slice(1)} Do Q`)));
 }
 function appearanceStream(doc, ann, box, assets) {
   const b = annotationBBox(ann), rect = [box.x + b.x0, box.y + box.height - b.y1, box.x + b.x1, box.y + box.height - b.y0];
@@ -217,6 +247,7 @@ export async function buildPdf({ pages, sources, primary = null, flatten = false
     const page = result[i]; if (p.kind === 'pdf') applyMargins(base, page, pageMargins(p));
     const box = visibleBox(page);
     page.setRotation(degrees(p.rotation));
+    embedOcrLayer(base, page, p.ocr, box, assets.ocrFont());
     if (!flatten) { p.annots.forEach((a) => addAnnotation(base, page, a, box, assets)); return; }
     if (!p.annots.length) return;
     page.node.normalize(); // klammert vorhandene Inhalte in q/Q

@@ -4,6 +4,7 @@ import { basename, dirname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { sanitizeLibrary } from '../src/core/library.js';
 import { isPdf, scanPaths } from './scan.js';
+import { listOcrLanguages, recognizePng } from './ocr.js';
 
 const DIST = fileURLToPath(new URL('../dist', import.meta.url));
 const FILTER = [{ name: 'PDF-Dokumente', extensions: ['pdf'] }];
@@ -55,6 +56,8 @@ ipcMain.handle('library-pick', async (_e, kind) => { // Windows erlaubt Dateien 
 });
 ipcMain.handle('library-dropped', (_e, paths) => importPaths(paths));
 ipcMain.handle('open-dropped', (_e, path) => readGranted(path));
+ipcMain.handle('ocr-recognize', (_e, opts) => recognizePng(opts?.bytes, opts?.lang));
+ipcMain.handle('ocr-languages', () => listOcrLanguages());
 ipcMain.handle('save', async (_e, { path, name, bytes }) => {
   if (!path || !granted.has(path)) {
     const r = await dialog.showSaveDialog(win, { defaultPath: basename(String(name || 'Dokument.pdf')), filters: FILTER });

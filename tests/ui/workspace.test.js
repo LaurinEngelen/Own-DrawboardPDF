@@ -20,7 +20,7 @@ test('Start zeigt die Bibliothek; Import mehrerer Ordner gruppiert nach Kurs und
   await page.evaluate((files) => __app.addImported({ files }), ['Studium/Computergrafik/A.pdf', 'Studium/Computergrafik/Übungen/B.pdf', 'Studium/Robotik/C.pdf'].map(f));
   assert.deepEqual(await page.locator('.fold b').allTextContents(), ['Computergrafik', 'Robotik']); await page.evaluate(() => __app.saved); await page.reload(); await page.waitForSelector('.fold');
   await page.click('.fold .card >> nth=0'); assert.deepEqual(await page.locator('.nm span').allTextContents(), ['A', 'B']); await page.click('[data-lib=back]');
-  await page.click('[data-view=list]'); assert.equal(await page.locator('tbody tr').count(), 3); await page.click('[data-key=name]'); await page.click('[data-key=name]'); assert.deepEqual(await page.locator('.nm span').allTextContents(), ['C', 'B', 'A']);
+  await page.click('[data-view=list]'); assert.equal(await page.locator('tbody tr').count(), 3); assert.deepEqual(await page.locator('.lib-group h2').allTextContents(), ['Computergrafik2 PDFs', 'Robotik1 PDF']); await page.click('[data-key=name]'); await page.click('[data-key=name]'); assert.deepEqual(await page.locator('.nm span').allTextContents(), ['B', 'A', 'C']);
   await page.fill('#lib-search', 'robot'); assert.deepEqual(await page.locator('.nm span').allTextContents(), ['C']); await page.fill('#lib-search', '');
 });
 test('Ordner- und Mehrfachauswahl über den Dialog', async (t) => {
@@ -31,7 +31,7 @@ test('Ordner- und Mehrfachauswahl über den Dialog', async (t) => {
   await add('Ganze Ordner (inkl. Unterordner) …', join(dir, 'Datenbanken')); await page.waitForFunction(() => __app.library.lib.items.filter((i) => i.group === 'Datenbanken').length === 2);
   await add('PDF-Dateien …', [join(dir, 'Eins.pdf'), join(dir, 'Zwei.pdf')]); await page.waitForFunction(() => __app.library.lib.items.length === 7);
   await page.click('.nm button:has-text("Index")'); await page.waitForFunction(() => __app.history?.state.length === 3 && !__app.showLib); assert.deepEqual(await tabs(), ['Index']);
-  await page.click('[data-act=library]'); assert.equal(await page.locator('.nm:has-text("Index") .dot').count(), 1); assert.equal(await page.locator('.nm span').first().textContent(), 'Zwei', 'Sortierung bleibt');
+  await page.click('[data-act=library]'); assert.equal(await page.locator('.nm:has-text("Index") .dot').count(), 1); assert.equal(await page.locator('.lib-group:last-child .nm span').first().textContent(), 'Zwei', 'Sortierung bleibt');
   await page.click('.nm button:has-text("Index")'); assert.equal(await page.evaluate(() => __app.docs.length), 1, 'nicht doppelt geöffnet');
 });
 test('Verschieben, Tags und Entfernen in der Bibliothek', async () => {

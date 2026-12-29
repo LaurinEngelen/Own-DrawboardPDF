@@ -19,7 +19,7 @@ export const SHORTCUTS = [
   ['Ctrl+N', 'insertPage', 'Notizseite einfügen', 'Seiten'], ['Ctrl+M', 'merge', 'PDF anhängen', 'Seiten'], ['Ctrl+E', 'split', 'Seitenbereich exportieren', 'Seiten'],
   ['Ctrl+Delete', 'deletePage', 'Seite(n) löschen', 'Seiten'], ['Ctrl+Shift+ArrowUp', 'pageUp', 'Seite nach oben verschieben', 'Seiten'], ['Ctrl+Shift+ArrowDown', 'pageDown', 'Seite nach unten verschieben', 'Seiten'],
   ['Ctrl+=', 'zoomIn', 'Vergrößern', 'Ansicht'], ['Ctrl++', 'zoomIn', 'Vergrößern', 'Ansicht'], ['Ctrl+-', 'zoomOut', 'Verkleinern', 'Ansicht'], ['Ctrl+0', 'fitWidth', 'An Breite anpassen', 'Ansicht'],
-  ['D', 'dark', 'Lesemodus (dunkel) ein/aus', 'Ansicht'], ['Ctrl+B', 'sidebar', 'Seitenleiste ein/aus', 'Ansicht'], ['F11', 'fullscreen', 'Vollbild', 'Ansicht'],
+  ['D', 'dark', 'Lesemodus (dunkel) ein/aus', 'Ansicht'], ['Ctrl+F', 'find', 'Im Dokument suchen', 'Ansicht'], ['Ctrl+B', 'sidebar', 'Seitenleiste ein/aus', 'Ansicht'], ['F11', 'fullscreen', 'Vollbild', 'Ansicht'],
   ['PageDown', 'nextPage', 'Nächste Seite', 'Ansicht'], ['PageUp', 'prevPage', 'Vorherige Seite', 'Ansicht'], ['Home', 'firstPage', 'Erste Seite', 'Ansicht'], ['End', 'lastPage', 'Letzte Seite', 'Ansicht'],
   ['F1', 'help', 'Tastenkürzel anzeigen', 'Ansicht'],
 ];

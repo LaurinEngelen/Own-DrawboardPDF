@@ -112,13 +112,14 @@ export class LibraryView {
   content(lib, text) {
     if (!lib.items.length && !lib.folders.length) return `<div class="empty">${icon('library')}<h2>Noch keine PDFs in der Bibliothek</h2><p>Füge einzelne PDFs oder ganze Kursordner hinzu. Ordnernamen werden als Kurs übernommen.<br>Du kannst Dateien und Ordner auch hierher ziehen.</p><div><button class="pri" data-lib="import" data-kind="folders">${icon('folder')}Ordner hinzufügen</button><button class="line" data-lib="import" data-kind="files">${icon('file')}PDFs hinzufügen</button></div></div>`;
     const none = `<div class="empty small"><p>Keine Treffer für „${esc(text)}“.</p></div>`;
-    if (lib.view === 'list') { const items = B.search(lib.items, text); return items.length ? this.table(items) : text ? none : '<div class="empty small"><p>Noch keine PDFs.</p></div>'; }
+    const groups = B.groupItems(lib, text);
+    const groupSection = (g) => `<section class="lib-group" data-folder="${esc(g.name)}"><h2>${icon('folder')}${esc(g.name)}<span class="mut">${count(g.items.length)}</span></h2><div class="lib-group-body">${this.table(g.items, { group: false })}</div></section>`;
+    if (lib.view === 'list') { const filled = groups.filter((g) => g.items.length); return filled.length ? filled.map(groupSection).join('') : text ? none : '<div class="empty small"><p>Noch keine PDFs.</p></div>'; }
     if (this.folder !== null) {
       const items = B.search(lib.items.filter((i) => i.group === this.folder), text);
       return `<div class="crumb" data-folder="${esc(this.folder)}"><button data-lib="back">Alle Ordner</button>${icon('right')}<h2>${esc(this.folder)}</h2><span class="mut">${count(items.length)}</span><button data-lib="folder-menu" title="Ordneraktionen" aria-label="Ordneraktionen">${icon('more')}</button></div>${items.length ? this.table(items, { group: false }) : text ? none : '<div class="empty small"><p>Dieser Ordner ist leer. Verschiebe PDFs über „In Ordner verschieben“ hierher.</p></div>'}`;
     }
-    const groups = B.groupItems(lib, text);
-    if (text) return groups.length ? groups.map((g) => `<section><h2>${icon('folder')}${esc(g.name)}<span class="mut">${count(g.items.length)}</span></h2>${this.table(g.items, { group: false })}</section>`).join('') : none;
+    if (text) return groups.length ? groups.map(groupSection).join('') : none;
     const recent = B.recentItems(lib);
     return `${recent.length ? `<section><h2>${icon('clock')}Zuletzt geöffnet</h2><div class="recent">${recent.map((i) => `<button class="card" data-lib="item" data-id="${i.id}" title="${esc(i.path)}">${icon('file')}<span><b>${title(i)}</b><small>${esc(i.group)} · ${when(i.opened)}</small></span></button>`).join('')}</div></section>` : ''}
       <section><h2>${icon('folder')}Ordner</h2><div class="folders">${groups.map((g) => `<div class="fold" data-folder="${esc(g.name)}"><button class="card" data-lib="folder" data-folder="${esc(g.name)}">${icon('folder')}<span><b>${esc(g.name)}</b><small>${count(g.items.length)}</small><small class="pre">${g.items.slice(0, 3).map(title).join(' · ')}</small></span></button><button data-lib="folder-menu" title="Ordneraktionen" aria-label="Ordneraktionen für ${esc(g.name)}">${icon('more')}</button></div>`).join('')}</div></section>`;

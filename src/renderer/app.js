@@ -6,14 +6,15 @@ import * as B from '../core/library.js';
 import { createAnnotation } from '../core/annotations.js';
 import { History } from '../core/history.js';
 import { actionFor, SHORTCUTS } from '../core/shortcuts.js';
-import { apply, displaySize, invert, scaleOf, unionBox } from '../core/geometry.js';
+import { apply, displaySize, invert, pageToDisplay, scaleOf, unionBox } from '../core/geometry.js';
+import { findInPage, ocrWordsToItems } from '../core/search.js';
 import { sameLayout, Viewer } from './viewer.js';
 import { Sidebar } from './sidebar.js';
 import { Tools } from './tools.js';
 import { openTextEditor } from './texteditor.js';
 import { LibraryView } from './libraryview.js';
 import { closeMenu, menuBelow, menuOpen, openMenu } from './menu.js';
-import { images } from './paint.js';
+import { drawAnnotation, images } from './paint.js';
 import { dialog, esc, icon, message } from './ui.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.mjs', location.href).href;
@@ -35,7 +36,9 @@ const savePrefs = () => localStorage.setItem('prefs', JSON.stringify(prefs));
 
 /** Offene PDFs. Nur `active` hält pdf.js-Dokument, Canvases und Vorschaubilder; Hintergrund-Tabs behalten Dateibytes und Verlauf. */
 const docs = []; let active = null, history = null, wanted = null, requests = 0;
-let clipboard = [], pageClip = null, srcCount = 0, editor = null, saving = false, showLib = true;
+let clipboard = [], pageClip = null, srcCount = 0, editor = null, saving = false, showLib = true, ocrBusy = false;
+const textCache = new WeakMap();
+const findState = { open: false, query: '', hits: [], index: -1, seq: 0 };
 
 const app = {
   tool: 'pan', selbar: $('#selbar'), get settings() { return prefs.tools; }, get fingerDraw() { return prefs.fingerDraw; },
@@ -137,7 +140,7 @@ async function activate(d, { keepLibrary = false } = {}) {
   if (d !== active) {
     await ensureLoaded(d);
     if (request !== requests || !docs.includes(d)) { if (wanted !== d && d !== active) suspend(d); return; }
-    app.finishText(); if (tools.busy) tools.abort(); closeRadial();
+    app.finishText(); if (tools.busy) tools.abort(); closeRadial(); closeFind();
     const old = active; if (old) old.view = { zoom: viewer.zoom, left: viewer.scroller.scrollLeft, top: viewer.scroller.scrollTop };
     active = d; history = d.history; tools.select(null); sidebar.selected.clear(); viewer.reset(d.sources);
     if (d.view) viewer.zoom = d.view.zoom;
@@ -172,13 +175,13 @@ async function closeDoc(d) {
   if (d === active) {
     const keepLibrary = showLib;
     if (next) await activate(next, { keepLibrary });
-    if (!docs.length) { app.finishText(); active = history = null; tools.select(null); viewer.reset(new Map()); viewer.setPages([]); sidebar.sync([]); showLibrary(true); }
+    if (!docs.length) { app.finishText(); closeFind(); active = history = null; tools.select(null); viewer.reset(new Map()); viewer.setPages([]); sidebar.sync([]); showLibrary(true); }
   } else if (wanted === d) requests++;
   suspend(d); chrome(); if (showLib) library.render(); return true;
 }
 const stepTab = (n) => { if (docs.length) return activate(docs[(docs.indexOf(active) + n + docs.length) % docs.length]); };
 function showLibrary(on) {
-  on ||= !active; if (on) { app.finishText(); closeRadial(); if (!showLib) library.render(); }
+  on ||= !active; if (on) { app.finishText(); closeRadial(); closeFind(); if (!showLib) library.render(); }
   showLib = on; $('#library').hidden = !on; for (const el of document.querySelectorAll('#bar,main,#status')) el.inert = on;
   if (!on && $('#library').contains(document.activeElement)) document.activeElement.blur(); chrome();
 }
@@ -332,16 +335,137 @@ async function pastePage(page) {
   if (bytes && !d.sources.has(p.srcId)) d.sources.set(p.srcId, { bytes, doc: null, loading: null });
   await insertInto(d, i, [P.clonePage(p)]); if (d === active) viewer.goto(i);
 }
+async function rawPdfText(doc, srcIndex) {
+  let byPage = textCache.get(doc);
+  if (!byPage) { byPage = new Map(); textCache.set(doc, byPage); }
+  if (!byPage.has(srcIndex)) {
+    const pdf = await doc.getPage(srcIndex + 1);
+    const items = (await pdf.getTextContent()).items.filter((t) => t.str !== undefined);
+    const view = pdf.getViewport({ scale: 1, rotation: 0 });
+    byPage.set(srcIndex, { items, view });
+  }
+  return byPage.get(srcIndex);
+}
+async function pageTextItems(page) {
+  const out = [];
+  const src = page.kind === 'pdf' && active?.sources.get(page.srcId);
+  if (src?.doc) {
+    const { items, view } = await rawPdfText(src.doc, page.srcIndex);
+    const m = P.pageMargins(page), k = P.contentSize(page).width / view.width;
+    for (const t of items) {
+      let quad = null;
+      if (t.str.trim() && t.width) {
+        const [a, b, c, d, e, f] = t.transform, n = Math.hypot(a, b) || 1, u = [(a / n) * t.width, (b / n) * t.width], v = [c, d];
+        const at = (s, w) => { const [x, y] = view.convertToViewportPoint(e + u[0] * s + v[0] * w, f + u[1] * s + v[1] * w); return [x * k + m.left, y * k + m.top]; };
+        quad = [at(0, -0.22), at(1, -0.22), at(1, 0.88), at(0, 0.88)];
+      }
+      out.push({ str: t.str, hasEOL: !!t.hasEOL, quad });
+    }
+  }
+  if (page.ocr?.length) out.push(...ocrWordsToItems(page.ocr));
+  return out;
+}
 async function selectPageText(page) {
-  const src = page.kind === 'pdf' && active.sources.get(page.srcId), pdf = src && await src.doc.getPage(page.srcIndex + 1), m = P.pageMargins(page);
-  const items = pdf ? (await pdf.getTextContent()).items.filter((t) => t.str !== undefined) : [], view = pdf?.getViewport({ scale: 1, rotation: 0 }), k = pdf ? P.contentSize(page).width / view.width : 1;
-  const text = items.map((t) => t.str + (t.hasEOL ? '\n' : '')).join('').trim(); if (!text) { toast('Diese Seite enthält keinen auswählbaren Text'); return; }
-  const quads = items.filter((t) => t.str.trim() && t.width).map((t) => {
-    const [a, b, c, d, e, f] = t.transform, n = Math.hypot(a, b) || 1, u = [(a / n) * t.width, (b / n) * t.width], v = [c, d];
-    const at = (s, w) => { const [x, y] = view.convertToViewportPoint(e + u[0] * s + v[0] * w, f + u[1] * s + v[1] * w); return [x * k + m.left, y * k + m.top]; };
-    return [at(0, -0.22), at(1, -0.22), at(1, 0.88), at(0, 0.88)];
-  });
+  const items = await pageTextItems(page);
+  const text = items.map((t) => t.str + (t.hasEOL ? '\n' : '')).join('').trim();
+  if (!text) { toast('Diese Seite enthält keinen auswählbaren Text'); return; }
+  const quads = items.filter((t) => t.str.trim() && t.quad).map((t) => t.quad);
   tools.selectText({ pageId: page.id, text, quads });
+}
+async function runOcr(pagesList) {
+  if (!window.native?.ocrRecognize) throw new Error('OCR ist nur in der Desktop-App verfügbar.');
+  if (ocrBusy) { toast('Texterkennung läuft bereits …'); return; }
+  const d = active, list = pagesList.filter(Boolean); if (!d || !list.length) return;
+  ocrBusy = true;
+  try {
+    let total = 0;
+    const updates = new Map();
+    for (let i = 0; i < list.length; i++) {
+      const page = list[i], disp = displaySize(page), scale = Math.min(2.5, 2400 / Math.max(disp.width, disp.height));
+      toast(`Texterkennung: Seite ${i + 1} / ${list.length} …`);
+      let c, mapCorner;
+      if (page.kind === 'pdf') {
+        const src = d.sources.get(page.srcId); if (!src?.doc) continue;
+        const pdfPage = await src.doc.getPage(page.srcIndex + 1);
+        const unrotView = pdfPage.getViewport({ scale: 1, rotation: 0 });
+        const viewport = pdfPage.getViewport({ scale, rotation: page.rotation });
+        const k = P.contentSize(page).width / unrotView.width, m = P.pageMargins(page);
+        c = new OffscreenCanvas(Math.max(1, Math.ceil(viewport.width)), Math.max(1, Math.ceil(viewport.height)));
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        await pdfPage.render({ canvasContext: g, viewport }).promise;
+        mapCorner = (px, py) => { const [ux, uy] = viewport.convertToPdfPoint(px, py), [vx, vy] = unrotView.convertToViewportPoint(ux, uy); return [vx * k + m.left, vy * k + m.top]; };
+      } else {
+        const M = pageToDisplay(page.rotation, page.width, page.height, scale), I = invert(M);
+        c = new OffscreenCanvas(Math.max(1, Math.ceil(disp.width * scale)), Math.max(1, Math.ceil(disp.height * scale)));
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.setTransform(...M);
+        for (const a of page.annots) drawAnnotation(g, a, false);
+        mapCorner = (px, py) => apply(I, px, py);
+      }
+      const blob = await c.convertToBlob({ type: 'image/png' }); c.width = c.height = 0;
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const res = await window.native.ocrRecognize({ bytes });
+      const words = [];
+      for (const line of res.lines ?? []) {
+        const lw = line.words ?? [];
+        for (let w = 0; w < lw.length; w++) {
+          const wd = lw[w]; if (!wd?.text?.trim() || !(wd.w > 0) || !(wd.h > 0)) continue;
+          const pts = [[wd.x, wd.y], [wd.x + wd.w, wd.y], [wd.x + wd.w, wd.y + wd.h], [wd.x, wd.y + wd.h]].map(([px, py]) => mapCorner(px, py));
+          const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+          words.push({ text: wd.text, x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), ...(w === lw.length - 1 ? { eol: true } : {}) });
+        }
+      }
+      updates.set(page.id, words);
+      total += words.length;
+    }
+    if (!updates.size) return;
+    const next = d.history.state.map((p) => (updates.has(p.id) ? { ...p, ocr: updates.get(p.id) } : p));
+    d.history.commit(next);
+    if (d === active) { sync(); if (findState.open) await updateFind(); } else chrome();
+    toast(total ? `Texterkennung abgeschlossen: ${total} ${total === 1 ? 'Wort' : 'Wörter'} erkannt` : 'Kein Text erkannt');
+  } finally {
+    ocrBusy = false;
+  }
+}
+function openFind() {
+  if (!history || showLib) return;
+  findState.open = true; $('#findbar').hidden = false;
+  const inp = $('#find-input'); inp.focus(); inp.select();
+  if (inp.value.trim()) updateFind();
+}
+function closeFind() {
+  findState.open = false; findState.query = ''; findState.hits = []; findState.index = -1; findState.seq++;
+  $('#findbar').hidden = true; $('#find-count').textContent = ''; tools.setFindHits(null);
+}
+function paintFind() {
+  $('#find-count').textContent = findState.query.trim() ? (findState.hits.length ? `${findState.index + 1} / ${findState.hits.length}` : '0 Treffer') : '';
+  tools.setFindHits(findState.hits.length ? { hits: findState.hits, index: findState.index } : null);
+}
+function scrollToHit(hit) {
+  if (!hit) return;
+  const i = history.state.findIndex((p) => p.id === hit.pageId), b = viewer.boxes[i]; if (!b) return;
+  const p = history.state[i], M = pageToDisplay(p.rotation, p.width, p.height, viewer.zoom * (96 / 72));
+  const ys = hit.quads.flatMap((q) => q.map((c) => apply(M, ...c)[1]));
+  const y0 = b.y + Math.min(...ys), y1 = b.y + Math.max(...ys), s = viewer.scroller;
+  if (y0 < s.scrollTop + 48 || y1 > s.scrollTop + s.clientHeight - 48) s.scrollTop = Math.max(0, (y0 + y1) / 2 - s.clientHeight / 2);
+}
+async function updateFind() {
+  const q = $('#find-input').value; findState.query = q; const seq = ++findState.seq;
+  if (!q.trim() || !active || !history) { findState.hits = []; findState.index = -1; paintFind(); return; }
+  const hits = [];
+  for (const page of history.state) {
+    const items = await pageTextItems(page);
+    if (seq !== findState.seq) return;
+    for (const h of findInPage(items, q)) hits.push({ pageId: page.id, quads: h.quads });
+  }
+  if (seq !== findState.seq) return;
+  findState.hits = hits; findState.index = hits.length ? 0 : -1;
+  paintFind(); if (hits.length) scrollToHit(hits[0]);
+}
+function stepFind(dir) {
+  if (!findState.hits.length) return;
+  findState.index = (findState.index + dir + findState.hits.length) % findState.hits.length;
+  paintFind(); scrollToHit(findState.hits[findState.index]);
 }
 /** Bild einfügen: große Fotos werden verkleinert, damit Datei und Arbeitsspeicher schlank bleiben. */
 async function insertImage(page, at) {
@@ -372,7 +496,8 @@ function pageMenu(page, at) {
     { label: 'Seite duplizieren', icon: 'dup', run: () => commit(P.duplicatePages(history.state, only)) }, { label: 'Seite löschen', icon: 'trash', danger: true, disabled: history.state.length < 2, run: () => commit(P.deletePages(history.state, only)) }, '-',
     { label: 'Im Uhrzeigersinn drehen', icon: 'rotate', run: () => commit(P.rotatePages(history.state, only, 90)) }, { label: 'Gegen den Uhrzeigersinn drehen', icon: 'rotateL', run: () => commit(P.rotatePages(history.state, only, -90)) },
     { label: 'Seitenränder erweitern', icon: 'margins', sub: [...[['Rechts', ['right']], ['Unten', ['bottom']], ['Links', ['left']], ['Oben', ['top']]].map(([l, s]) => ({ label: `${l} (+25 %)`, run: () => extend(page, s, 0.25) })), { label: 'Rundum (+10 %)', run: () => extend(page, ['top', 'right', 'bottom', 'left'], 0.1) }, '-', { label: 'Eigene Maße …', run: () => marginDialog(page) }] }, '-',
-    { label: 'Alle Anmerkungen auswählen', icon: 'selectAnnots', disabled: !page.annots.length, run: () => app.pickAnnots(page.id, page.annots.map((a) => a.id)) }, { label: 'Gesamten Text auswählen', icon: 'selectText', disabled: page.kind !== 'pdf', run: () => selectPageText(page) },
+    { label: 'Alle Anmerkungen auswählen', icon: 'selectAnnots', disabled: !page.annots.length, run: () => app.pickAnnots(page.id, page.annots.map((a) => a.id)) }, { label: 'Gesamten Text auswählen', icon: 'selectText', disabled: page.kind !== 'pdf' && !page.ocr?.length, run: () => selectPageText(page) },
+    { label: 'Text erkennen (OCR)', icon: 'selectText', sub: [{ label: 'Diese Seite', run: () => runOcr([page]) }, { label: 'Ganzes Dokument', run: () => runOcr(history.state) }] },
   ];
 }
 
@@ -408,8 +533,8 @@ const ACTIONS = {
   selectAll: () => { const p = currentPage(); setTool('select'); tools.select(p.annots.length ? { pageId: p.id, ids: p.annots.map((a) => a.id) } : null); },
   delete: () => selOp(L.deleteSelection),
   escape: () => {
-    const hadOverlay = !$('#radial').hidden || !$('#favs').hidden || tools.busy || !!tools.selection || !!tools.textSel;
-    closeRadial(); $('#favs').hidden = true; if (tools.busy) tools.abort(); tools.select(null);
+    const hadOverlay = !$('#radial').hidden || !$('#favs').hidden || findState.open || tools.busy || !!tools.selection || !!tools.textSel;
+    closeRadial(); closeFind(); $('#favs').hidden = true; if (tools.busy) tools.abort(); tools.select(null);
     if (!hadOverlay && app.tool !== 'pan') setTool('pan');
   },
   thinner: () => step(-1), thicker: () => step(1), radial: () => openRadial(...tools.pointer),
@@ -419,6 +544,7 @@ const ACTIONS = {
   pageUp: () => shift(-1), pageDown: () => shift(1),
   zoomIn: () => viewer.setZoom(viewer.zoom * 1.2), zoomOut: () => viewer.setZoom(viewer.zoom / 1.2), fitWidth: () => viewer.fitWidth(),
   dark: () => { viewer.dark = !viewer.dark; document.body.classList.toggle('reading', viewer.dark); viewer.update(); chrome(); },
+  find: openFind,
   sidebar: () => document.body.classList.toggle('noside'), fullscreen: () => (window.native ? window.native.fullscreen() : document.documentElement.requestFullscreen()),
   nextPage: () => viewer.goto(viewer.current + 1), prevPage: () => viewer.goto(viewer.current - 1), firstPage: () => viewer.goto(0), lastPage: () => viewer.goto(viewer.pages.length - 1),
   help: helpDialog, settings: settingsDialog,
@@ -483,7 +609,7 @@ $('#bar').innerHTML = [
   btn('sidebar', 'side', 'Seitenleiste'), btn('save', 'save', 'Speichern'), '<span class="sep"></span>', btn('undo', 'undo', 'Rückgängig'), btn('redo', 'redo', 'Wiederholen'), '<span class="sep"></span>',
   ...Object.entries(LABEL).map(([t, [d]]) => btn(`tool:${t}`, t, d)), btn('insertImage', 'image', 'Bild einfügen'), btn('favs', 'star', 'Favoriten (1–9)'), '<span class="sep"></span>',
   ...COLORS.map((c) => `<button class="sw" data-color="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`), '<input type="color" id="color" aria-label="Eigene Farbe"><input type="range" id="width" step="0.2" aria-label="Strichstärke"><span id="wval"></span><span class="sep"></span>',
-  btn('ruler', 'ruler', 'Lineal'), btn('setsquare', 'setsquare', 'Geodreieck / Winkelmesser'), btn('dark', 'reading', 'Lesemodus (dunkle Seiten)'), '<span class="sep"></span>', btn('zoomOut', 'zoomOut', 'Verkleinern'), btn('fitWidth', 'fit', 'An Breite anpassen'), btn('zoomIn', 'zoomIn', 'Vergrößern'),
+  btn('ruler', 'ruler', 'Lineal'), btn('setsquare', 'setsquare', 'Geodreieck / Winkelmesser'), btn('dark', 'reading', 'Lesemodus (dunkle Seiten)'), btn('find', 'search', 'Im Dokument suchen'), '<span class="sep"></span>', btn('zoomOut', 'zoomOut', 'Verkleinern'), btn('fitWidth', 'fit', 'An Breite anpassen'), btn('zoomIn', 'zoomIn', 'Vergrößern'),
 ].join('');
 $('#sidebar-actions').innerHTML = [btn('insertPage', 'pageAdd', 'Notizseite einfügen'), btn('dupPage', 'dup', 'Seite duplizieren'), btn('rotateCCW', 'rotateL', '90° links'), btn('rotateCW', 'rotate', '90° rechts'), '<button data-act="rotate180" title="180° drehen">180°</button>', btn('deletePage', 'trash', 'Seite löschen'), btn('merge', 'merge', 'PDF anhängen'), btn('split', 'split', 'Bereich exportieren')].join('');
 app.selbar.innerHTML = [btn('duplicate', 'dup', 'Duplizieren'), btn('delete', 'trash', 'Löschen'), '<span class="sep"></span>', ...COLORS.map((c) => `<button class="sw" data-color="${c}" style="background:${c}" aria-label="Umfärben ${c}"></button>`)].join('');
@@ -497,10 +623,23 @@ document.addEventListener('click', (e) => {
 });
 $('#color').oninput = (e) => { if (!tools.selection) setColor(e.target.value); }; $('#color').onchange = (e) => { if (tools.selection) setColor(e.target.value); };
 $('#width').oninput = (e) => { const s = prefs.tools[app.tool]; if (s) { s.width = +e.target.value; savePrefs(); chrome(); } };
+$('#findbar [data-find=prev]').innerHTML = icon('down');
+$('#findbar [data-find=next]').innerHTML = icon('down');
+$('#findbar [data-find=close]').innerHTML = icon('close');
+$('#find-input').addEventListener('input', () => { updateFind().catch(fail); });
+$('#findbar').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-find]'); if (!b) return;
+  if (b.dataset.find === 'prev') stepFind(-1);
+  else if (b.dataset.find === 'next') stepFind(1);
+  else closeFind();
+});
 addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || menuOpen()) return;
-  const typing = e.target.matches('#lib-search'); if (typing && e.key === 'Escape') { library.setSearch(''); library.render(); return; }
-  if (!(typing && e.ctrlKey && /^(l|w|o|tab)$/i.test(e.key)) && e.target.matches('textarea,input:not([type=range]):not([type=color]):not([type=checkbox])')) return;
+  const typing = e.target.matches('#lib-search'), finding = e.target.matches('#find-input');
+  if (typing && e.key === 'Escape') { library.setSearch(''); library.render(); return; }
+  if (finding && e.key === 'Escape') { e.preventDefault(); closeFind(); return; }
+  if (finding && e.key === 'Enter') { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); return; }
+  if (!(typing && e.ctrlKey && /^(l|w|o|tab)$/i.test(e.key)) && !(finding && e.ctrlKey && /^f$/i.test(e.key)) && e.target.matches('textarea,input:not([type=range]):not([type=color]):not([type=checkbox])')) return;
   const a = actionFor(e); if (!a || (showLib && !NO_DOC.has(a))) return; e.preventDefault();
   if (tools.busy && a !== 'escape') return; // laufender Strich darf nicht durch Undo & Co. überholt werden
   run(a);

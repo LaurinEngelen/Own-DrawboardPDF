@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('native', {
   libraryPick: (kind) => ipcRenderer.invoke('library-pick', kind),
   libraryDropped: (files) => ipcRenderer.invoke('library-dropped', files.map((f) => webUtils.getPathForFile(f))),
   save: (args) => ipcRenderer.invoke('save', args),
+  ocrRecognize: (args) => ipcRenderer.invoke('ocr-recognize', args),
+  ocrLanguages: () => ipcRenderer.invoke('ocr-languages'),
   initial: () => ipcRenderer.invoke('initial'),
   onOpenFile: (cb) => ipcRenderer.on('open-file', (_e, f) => cb(f)),
   onCloseRequest: (cb) => ipcRenderer.on('close-request', () => cb()),

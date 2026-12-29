@@ -35,12 +35,13 @@ export function movePages(pages, ids, target) {
   const set = new Set(ids);
   return [...pages.slice(0, target).filter((p) => !set.has(p.id)), ...pages.filter((p) => set.has(p.id)), ...pages.slice(target).filter((p) => !set.has(p.id))];
 }
+const cloneOcr = (ocr) => (Array.isArray(ocr) ? ocr.map((w) => ({ ...w })) : undefined);
 export function duplicatePages(pages, ids) {
   const set = new Set(ids);
-  return pages.flatMap((p) => (set.has(p.id) ? [p, { ...p, id: pid(), annots: cloneAnnotations(p.annots) }] : [p]));
+  return pages.flatMap((p) => (set.has(p.id) ? [p, { ...p, id: pid(), annots: cloneAnnotations(p.annots), ...(p.ocr ? { ocr: cloneOcr(p.ocr) } : {}) }] : [p]));
 }
 /** Eigenständige Kopie einer Seite (neue IDs), z. B. für die Seiten-Zwischenablage. */
-export const clonePage = (p) => ({ ...p, id: pid(), annots: cloneAnnotations(p.annots) });
+export const clonePage = (p) => ({ ...p, id: pid(), annots: cloneAnnotations(p.annots), ...(p.ocr ? { ocr: cloneOcr(p.ocr) } : {}) });
 
 const SIDES = ['top', 'right', 'bottom', 'left'], MAX_PT = 14400; // Obergrenze der PDF-Spezifikation
 /**
@@ -60,6 +61,7 @@ export function extendMargins(pages, ids, add) {
     return {
       ...p, width, height, margins: { top: m.top + top, right: m.right + right, bottom: m.bottom + bottom, left: m.left + left },
       annots: left || top ? p.annots.map((a) => transformAnnotation(a, translation(left, top))) : p.annots,
+      ...(p.ocr?.length && (left || top) ? { ocr: p.ocr.map((w) => ({ ...w, x: w.x + left, y: w.y + top })) } : {}),
     };
   });
 }

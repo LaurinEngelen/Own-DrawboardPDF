@@ -11,8 +11,8 @@ const svg = (s) => { const t = document.createElementNS('http://www.w3.org/2000/
 /** Zeigereingabe, Lasso-Auswahl, Lineal. `app` liefert tool/settings/commit. */
 export class Tools {
   constructor(viewer, overlay, app) {
-    Object.assign(this, { viewer, overlay, app }); this.selection = null; this.textSel = null; this.ruler = null; this.touches = new Map(); this.pointer = [0, 0];
-    this.gRuler = svg(''); this.gSel = svg(''); this.gTmp = svg(''); overlay.append(this.gRuler, this.gSel, this.gTmp);
+    Object.assign(this, { viewer, overlay, app }); this.selection = null; this.textSel = null; this.findHits = null; this.ruler = null; this.touches = new Map(); this.pointer = [0, 0];
+    this.gRuler = svg(''); this.gFind = svg(''); this.gSel = svg(''); this.gTmp = svg(''); overlay.append(this.gRuler, this.gFind, this.gSel, this.gTmp);
     const s = viewer.scroller;
     s.addEventListener('pointerdown', (e) => this.down(e));
     s.addEventListener('pointermove', (e) => this.move(e));
@@ -276,5 +276,16 @@ export class Tools {
     const flip = r.angle > 90 && r.angle < 270 ? `rotate(180 0 ${ay - 6})` : '';
     this.gRuler.innerHTML = `<g transform="translate(${r.x} ${r.y}) rotate(${r.angle})"><polygon class="body" points="${poly}"/>${t}<text class="ang" transform="${flip}" y="${ay}">${ang}</text><circle class="rot" cx="${hx}" cy="${hy}" r="10"/><path d="M${hx - 4} ${hy + 2}a4.5 4.5 0 118 0" fill="none" stroke="#fff" stroke-width="2"/></g>`;
   }
-  refresh() { this.drawSelection(); if (this.ruler && this.rulerZoom !== this.viewer.zoom) { this.rulerZoom = this.viewer.zoom; this.drawRuler(); } }
+  setFindHits(hits) { this.findHits = hits; this.drawFind(); }
+  drawFind() {
+    const f = this.findHits; if (!f?.hits?.length) { this.gFind.innerHTML = ''; return; }
+    const vis = new Map(this.viewer.visible.map((p) => [p.id, this.viewer.matrix(p)])), parts = [];
+    f.hits.forEach((h, i) => {
+      const m = vis.get(h.pageId); if (!m) return;
+      const d = h.quads.map((q) => `M${q.map((c) => apply(m, ...c).map((v) => v.toFixed(1)).join()).join('L')}Z`).join('');
+      if (d) parts.push(`<path class="fhit${i === f.index ? ' cur' : ''}" d="${d}"/>`);
+    });
+    this.gFind.innerHTML = parts.join('');
+  }
+  refresh() { this.drawFind(); this.drawSelection(); if (this.ruler && this.rulerZoom !== this.viewer.zoom) { this.rulerZoom = this.viewer.zoom; this.drawRuler(); } }
 }

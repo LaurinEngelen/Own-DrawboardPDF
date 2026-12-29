@@ -1,6 +1,6 @@
 {
   "name": "pdf-annotator",
-  "productName": "PDF Annotator",
+  "productName": "DrawboardPDF",
   "version": "1.0.0",
   "description": "Werbe- und paywall-freier PDF-Annotator für Windows",
   "author": "PDF Annotator",
@@ -17,15 +17,16 @@
     "test:ui": "npm run build && node --test --test-concurrency=1 tests/ui/*.test.js",
     "test:electron": "npm run build && node tests/ui/electron-smoke.mjs",
     "dist:win": "npm run build && electron-builder --win nsis portable --x64",
-    "dist:win:zip": "npm run build && electron-builder --win zip --x64 -c.win.signAndEditExecutable=false"
+    "dist:win:zip": "npm run build && electron-builder --win zip --x64"
   },
   "build": {
-    "appId": "de.pdfannotator.app",
-    "productName": "PDF Annotator",
+    "appId": "de.drawboardpdf.app",
+    "productName": "DrawboardPDF",
     "files": [
       "dist/**/*",
       "electron/**/*",
       "src/core/library.js",
+      "build/icon.png",
       "package.json",
       "!node_modules/**/*"
     ],
@@ -40,6 +41,7 @@
       }
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis",
         "portable"
@@ -48,7 +50,8 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "DrawboardPDF"
     },
     "publish": null
   },

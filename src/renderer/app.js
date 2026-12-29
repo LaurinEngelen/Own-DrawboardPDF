@@ -38,7 +38,7 @@ const docs = []; let active = null, history = null, wanted = null, requests = 0;
 let clipboard = [], pageClip = null, srcCount = 0, editor = null, saving = false, showLib = true;
 
 const app = {
-  tool: 'pen', selbar: $('#selbar'), get settings() { return prefs.tools; }, get fingerDraw() { return prefs.fingerDraw; },
+  tool: 'pan', selbar: $('#selbar'), get settings() { return prefs.tools; }, get fingerDraw() { return prefs.fingerDraw; },
   commitAnnots(pageId, fn) {
     const p = history.state.find((q) => q.id === pageId); if (!p) return;
     commit(P.updatePage(history.state, pageId, { annots: fn(p.annots) }));
@@ -58,7 +58,7 @@ const app = {
     });
   },
   radial: (x, y) => openRadial(x, y),
-  pickAnnots(pageId, ids) { setTool('lasso'); tools.select({ pageId, ids }); },
+  pickAnnots(pageId, ids) { setTool('select'); tools.select({ pageId, ids }); },
   contextMenu: (page, at, x, y) => openMenu(x, y, pageMenu(page, at), { onError: fail }),
 };
 const viewer = new Viewer({ scroller: $('#scroller'), stage: $('#stage'), live: $('#live'), limit: prefs.limitMB * MB, onChange: () => refresh() });
@@ -81,7 +81,7 @@ function sync() {
   chrome();
 }
 function chrome() {
-  document.title = `${history?.dirty ? '● ' : ''}${active ? active.file.name + ' – ' : ''}PDF Annotator`;
+  document.title = `${history?.dirty ? '● ' : ''}${active ? active.file.name + ' – ' : ''}DrawboardPDF`;
   drawTabs();
   for (const b of document.querySelectorAll('[data-act]')) {
     const a = b.dataset.act;
@@ -405,9 +405,13 @@ const ACTIONS = {
   copy: copySel, cut: () => { copySel(); selOp(L.deleteSelection); },
   paste: () => { if (!clipboard.length) return; const p = currentPage(), off = clipboard.from === p.id ? 14 : 0; addCopies(p, off, off); },
   duplicate: () => { const s = tools.selection; if (!s) return; const r = L.duplicateSelection(tools.selPage().annots, s.ids); app.commitAnnots(s.pageId, () => r.annots); tools.select({ pageId: s.pageId, ids: r.ids }); },
-  selectAll: () => { const p = currentPage(); setTool('lasso'); tools.select(p.annots.length ? { pageId: p.id, ids: p.annots.map((a) => a.id) } : null); },
+  selectAll: () => { const p = currentPage(); setTool('select'); tools.select(p.annots.length ? { pageId: p.id, ids: p.annots.map((a) => a.id) } : null); },
   delete: () => selOp(L.deleteSelection),
-  escape: () => { closeRadial(); $('#favs').hidden = true; if (tools.busy) tools.abort(); tools.select(null); },
+  escape: () => {
+    const hadOverlay = !$('#radial').hidden || !$('#favs').hidden || tools.busy || !!tools.selection || !!tools.textSel;
+    closeRadial(); $('#favs').hidden = true; if (tools.busy) tools.abort(); tools.select(null);
+    if (!hadOverlay && app.tool !== 'pan') setTool('pan');
+  },
   thinner: () => step(-1), thicker: () => step(1), radial: () => openRadial(...tools.pointer),
   ruler: () => { tools.toggleRuler('ruler'); chrome(); }, setsquare: () => { tools.toggleRuler('setsquare'); chrome(); }, rulerCCW: () => tools.turnRuler(-1), rulerCW: () => tools.turnRuler(1),
   rotateCW: () => commit(P.rotatePages(history.state, targetIds(), 90)), rotateCCW: () => commit(P.rotatePages(history.state, targetIds(), -90)), rotate180: () => commit(P.rotatePages(history.state, targetIds(), 180)),
@@ -429,7 +433,7 @@ async function run(a) {
     else { if (a !== 'escape') app.finishText(); await ACTIONS[a](); }
   } catch (e) { await fail(e); }
 }
-function setTool(t) { app.tool = t; if (t !== 'lasso') tools.select(null); viewer.scroller.style.cursor = { pan: 'grab', lasso: 'default', text: 'text', eraser: 'cell' }[t] ?? 'crosshair'; chrome(); }
+function setTool(t) { app.tool = t; if (t !== 'lasso' && t !== 'select') tools.select(null); viewer.scroller.style.cursor = { pan: 'grab', select: 'default', lasso: 'default', text: 'text', eraser: 'cell' }[t] ?? 'crosshair'; chrome(); }
 function setColor(c) { if (tools.selection) selOp((l, ids) => L.recolorSelection(l, ids, c)); else if (prefs.tools[app.tool]) { prefs.tools[app.tool].color = c; savePrefs(); } chrome(); }
 
 // ---------- Favoriten & Radial-Menü ----------
@@ -483,7 +487,14 @@ $('#bar').innerHTML = [
 ].join('');
 $('#sidebar-actions').innerHTML = [btn('insertPage', 'pageAdd', 'Notizseite einfügen'), btn('dupPage', 'dup', 'Seite duplizieren'), btn('rotateCCW', 'rotateL', '90° links'), btn('rotateCW', 'rotate', '90° rechts'), '<button data-act="rotate180" title="180° drehen">180°</button>', btn('deletePage', 'trash', 'Seite löschen'), btn('merge', 'merge', 'PDF anhängen'), btn('split', 'split', 'Bereich exportieren')].join('');
 app.selbar.innerHTML = [btn('duplicate', 'dup', 'Duplizieren'), btn('delete', 'trash', 'Löschen'), '<span class="sep"></span>', ...COLORS.map((c) => `<button class="sw" data-color="${c}" style="background:${c}" aria-label="Umfärben ${c}"></button>`)].join('');
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-act],[data-color]'); if (!b) return; b.blur(); if (b.dataset.act) run(b.dataset.act); else if (history && !showLib) setColor(b.dataset.color); });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act],[data-color]'); if (!b) return; b.blur();
+  if (b.dataset.act) {
+    const a = b.dataset.act;
+    if (!showLib && history && a.startsWith('tool:') && app.tool === a.slice(5) && app.tool !== 'pan') setTool('pan');
+    else run(a);
+  } else if (history && !showLib) setColor(b.dataset.color);
+});
 $('#color').oninput = (e) => { if (!tools.selection) setColor(e.target.value); }; $('#color').onchange = (e) => { if (tools.selection) setColor(e.target.value); };
 $('#width').oninput = (e) => { const s = prefs.tools[app.tool]; if (s) { s.width = +e.target.value; savePrefs(); chrome(); } };
 addEventListener('keydown', (e) => {
@@ -515,7 +526,7 @@ if (window.native) {
   });
   ready.then(() => window.native.initial()).then((f) => f && openFiles([f])).catch(fail);
 } else addEventListener('beforeunload', (e) => { if (docs.some((d) => d.history.dirty)) e.preventDefault(); });
-drawFavs(); setTool('pen'); refresh();
+drawFavs(); setTool('pan'); refresh();
 // Zugriff für automatisierte UI-Tests
 window.__app = {
   viewer, tools, prefs, docs, library, images, ready, run, closeDoc, get history() { return history; }, get active() { return active; }, get showLib() { return showLib; }, get saved() { return saved; },

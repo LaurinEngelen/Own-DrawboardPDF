@@ -13,6 +13,7 @@ import rect from 'lucide-static/icons/square.svg';
 import ellipse from 'lucide-static/icons/circle.svg';
 import text from 'lucide-static/icons/type.svg';
 import pan from 'lucide-static/icons/hand.svg';
+import select from 'lucide-static/icons/mouse-pointer-2.svg';
 import ruler from 'lucide-static/icons/ruler.svg';
 import setsquare from 'lucide-static/icons/triangle-right.svg';
 import reading from 'lucide-static/icons/contrast.svg';
@@ -63,7 +64,7 @@ import pencil from 'lucide-static/icons/pencil.svg';
 import clock from 'lucide-static/icons/clock.svg';
 
 const RAW = {
-  open, save, undo, redo, pen, highlighter, eraser, lasso, line, arrow, rect, ellipse, text, pan, ruler, setsquare, reading, moon, sun, plus, minus, close, side, rotate, rotateL, trash, copy, dup, cut, paste, merge, split, gear, help, star, fit, zoomIn, zoomOut, library, folder, folderPlus, folders, list, search, tag, file, pageAdd, bold, italic, image, selectAnnots, selectText, margins, right, down, check, more, bigger, smaller, notebook, pencil, clock,
+  open, save, undo, redo, pen, highlighter, eraser, lasso, line, arrow, rect, ellipse, text, pan, select, ruler, setsquare, reading, moon, sun, plus, minus, close, side, rotate, rotateL, trash, copy, dup, cut, paste, merge, split, gear, help, star, fit, zoomIn, zoomOut, library, folder, folderPlus, folders, list, search, tag, file, pageAdd, bold, italic, image, selectAnnots, selectText, margins, right, down, check, more, bigger, smaller, notebook, pencil, clock,
 };
 /** Strichstärke, Enden und Größe kommen einheitlich aus style.css (svg.i). */
 export const icon = (name) => {

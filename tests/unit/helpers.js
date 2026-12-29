@@ -14,7 +14,7 @@ export async function makePdf(labels, { size = [400, 600], rotate = {} } = {}) {
 }
 /** Text, Rotation, Größe und Annotationen aus Sicht eines *anderen* PDF-Lesers (pdf.js). */
 export async function inspect(bytes) {
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), verbosity: 0, standardFontDataUrl: fileURLToPath(new URL('../../node_modules/pdfjs-dist/standard_fonts/', import.meta.url)) }).promise;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), verbosity: 0, standardFontDataUrl: new URL('../../node_modules/pdfjs-dist/standard_fonts/', import.meta.url).href }).promise;
   const out = [];
   for (let i = 1; i <= doc.numPages; i++) {
     const p = await doc.getPage(i), t = await p.getTextContent(), ops = await p.getOperatorList();

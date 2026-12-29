@@ -45,6 +45,15 @@ export class Tools {
       if (DRAW.has(tool) && !this.onHandle(x, y)) edge = R.findSnapEdge(this.ruler, x, y, 14);
       if (edge === null) { this.action = this.rulerDrag(x, y); if (this.action) return; }
     }
+    if (tool === 'select') {
+      this.action = this.selectionDrag(x, y);
+      if (this.action) return;
+      if (!page) { this.select(null); return; }
+      const inv = invert(this.viewer.matrix(page)), ids = L.selectAt(page.annots, ...apply(inv, x, y), 6 * scaleOf(inv));
+      if (ids.length) { this.select({ pageId: page.id, ids }); this.action = this.selectionDrag(x, y); }
+      else { this.select(null); this.action = this.marquee(page, x, y); }
+      return;
+    }
     if (tool === 'lasso') { this.action = this.selectionDrag(x, y) ?? (page ? this.lasso(page, x, y) : null); if (!page && !this.action) this.select(null); return; }
     this.select(null);
     if (!page) return;
@@ -149,11 +158,29 @@ export class Tools {
   }
   textAt(page, x, y) { const [px, py] = this.viewer.toPage(page, x, y); return page.annots.findLast((a) => a.type === 'text' && hitTest(a, px, py, 2)) ?? null; }
   dbl(e) {
-    const [x, y] = this.local(e), page = this.viewer.hit(x, y); if (!page || this.app.tool !== 'lasso') return;
+    const [x, y] = this.local(e), page = this.viewer.hit(x, y); if (!page || (this.app.tool !== 'lasso' && this.app.tool !== 'select')) return;
     const t = this.textAt(page, x, y); if (t) { this.select(null); this.app.editText(page, t.points[0], t); }
   }
 
-  // ---------- Lasso & Transformation ----------
+  // ---------- Auswahl, Lasso & Transformation ----------
+  marquee(page, x, y) {
+    const v = this.viewer; let ex = x, ey = y;
+    return {
+      move: (_e, a, b) => {
+        ex = a; ey = b;
+        const rx = Math.min(x, a), ry = Math.min(y, b), rw = Math.abs(a - x), rh = Math.abs(b - y);
+        this.gTmp.innerHTML = `<rect class="lasso" x="${rx}" y="${ry}" width="${rw}" height="${rh}"/>`;
+      },
+      up: () => {
+        this.gTmp.innerHTML = '';
+        if (Math.abs(ex - x) < 5 && Math.abs(ey - y) < 5) return;
+        const inv = invert(v.matrix(page)), x0 = Math.min(x, ex), y0 = Math.min(y, ey), x1 = Math.max(x, ex), y1 = Math.max(y, ey);
+        const poly = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((p) => apply(inv, ...p));
+        const ids = L.selectByLasso(page.annots, poly);
+        this.select(ids.length ? { pageId: page.id, ids } : null);
+      },
+    };
+  }
   lasso(page, x, y) {
     this.select(null); const pts = [[x, y]], v = this.viewer;
     return {

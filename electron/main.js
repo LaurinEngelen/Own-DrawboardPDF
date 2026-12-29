@@ -87,7 +87,7 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(p).href);
   });
   win = new BrowserWindow({
-    width: 1400, height: 900, minWidth: 720, minHeight: 480, show: false, autoHideMenuBar: true, backgroundColor: nativeTheme.shouldUseDarkColors ? '#15171b' : '#f4f5f7',
+    width: 1400, height: 900, minWidth: 720, minHeight: 480, show: false, autoHideMenuBar: true, icon: fileURLToPath(new URL('../build/icon.png', import.meta.url)), backgroundColor: nativeTheme.shouldUseDarkColors ? '#15171b' : '#f4f5f7',
     webPreferences: { preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
   win.removeMenu();

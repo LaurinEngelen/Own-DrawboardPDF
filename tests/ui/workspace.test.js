@@ -61,7 +61,7 @@ test('Überlauf-Menü bei vielen Tabs; + bietet Öffnen und Notizbuch; letzter T
   assert.ok(!(await page.isVisible('#tab-more'))); for (let i = 0; i < 11; i++) await addTab(`Datei ${i}.pdf`); assert.ok(await page.isVisible('#tab-more'));
   await page.click('#tab-more'); assert.equal(await page.locator('.menu .row').count(), 13); await page.click('.menu .row >> nth=0'); await page.waitForFunction(() => __app.active === __app.docs[0]); assert.ok(await page.evaluate(() => { const a = document.querySelector('.tab.on').getBoundingClientRect(), b = document.querySelector('#tablist').getBoundingClientRect(); return a.left >= b.left - 1 && a.right <= b.right + 1; }), 'aktiver Tab sichtbar');
   await page.click('#tab-new'); await item('Neues Notizbuch').click(); await page.waitForFunction(() => __app.active.file.name === 'Notizbuch.pdf'); assert.equal((await pages())[0].template, 'lined');
-  await reset(); await page.click('.tab.on .x'); await page.waitForSelector('#library:not([hidden])'); assert.equal(await page.title(), 'PDF Annotator');
+  await reset(); await page.click('.tab.on .x'); await page.waitForSelector('#library:not([hidden])'); assert.equal(await page.title(), 'DrawboardPDF');
 });
 test('Keine Leiste am unteren Rand der Seite', async () => {
   await reset(); const hit = await page.evaluate(() => { const r = document.querySelector('#view').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.bottom - 20).closest('#scroller') !== null; }); assert.ok(hit);
@@ -89,7 +89,7 @@ test('Rechtsklick wählt die getroffene Anmerkung; kopieren, an Klickstelle einf
 test('Rechtsklick: gesamten Text auswählen und kopieren', async () => {
   await ctx.page.context().grantPermissions(['clipboard-read', 'clipboard-write']); await context(100, 400); await item('Gesamten Text auswählen').click(); await page.waitForFunction(() => __app.tools.textSel);
   const s = await page.evaluate(() => ({ q: __app.tools.textSel.quads[0], svg: !!document.querySelector('.tsel') })); assert.ok(s.svg); assert.ok(Math.abs(s.q[0][0] - 60) < 1 && s.q[2][1] < 82 && s.q[0][1] > 82, `Markierung liegt auf der Zeile: ${s.q}`);
-  await page.keyboard.press('Control+c'); assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^Vorlesung – Seite 1\n?Der schnelle/); await page.keyboard.press('Escape'); assert.equal(await page.evaluate(() => __app.tools.textSel), null);
+  await page.keyboard.press('Control+c'); assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^Vorlesung – Seite 1\r?\n?Der schnelle/); await page.keyboard.press('Escape'); assert.equal(await page.evaluate(() => __app.tools.textSel), null);
 });
 test('Schwebendes Text-Menü: erscheint beim Tippen, ändert live, Fokus bleibt im Textfeld', async () => {
   await reset(); await context(150, 500); await pick('Textfeld einfügen'); await page.keyboard.type('Hallo'); assert.ok(await page.isVisible('#textbar'));
@@ -115,4 +115,59 @@ test('Bild einfügen: sichtbar, verschiebbar, im Export enthalten und wieder bea
 test('Hell/Dunkel umschaltbar und gemerkt; Icons einheitlich 1.75', async () => {
   const theme = () => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor]); const a = await theme(); await page.click('#theme'); const b = await theme(); assert.notEqual(a[0], b[0]); assert.notEqual(a[1], b[1]); assert.equal(await page.evaluate(() => JSON.parse(localStorage.prefs).theme), b[0]);
   assert.deepEqual(await page.evaluate(() => [...new Set([...document.querySelectorAll('#tabs svg.i,#bar svg.i,#side svg.i')].map((s) => { const c = getComputedStyle(s); return `${c.strokeWidth} ${c.strokeLinecap}`; }))]), ['1.75px round']);
+});
+test('Hand als Standard, Abwählen springt zur Hand zurück, Auswählen/Verschieben verschiebt direkt', async () => {
+  await page.reload(); await page.waitForSelector('#library');
+  await reset();
+  assert.ok(await page.locator('[data-act="tool:pan"].on').count(), 'startet in der Hand');
+  await drag(page, 0, [[150, 400], [250, 420]]);
+  assert.equal((await annots(page)).length, 0, 'Hand erstellt keine Anmerkungen');
+
+  await page.click('[data-act="tool:pen"]');
+  assert.ok(await page.locator('[data-act="tool:pen"].on').count());
+  await page.click('[data-act="tool:pen"]');
+  assert.ok(await page.locator('[data-act="tool:pan"].on').count(), 'erneuter Klick springt zur Hand zurück');
+
+  await page.click('[data-act="tool:pen"]');
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('[data-act="tool:pan"].on').count(), 'Escape ohne Auswahl springt zur Hand zurück');
+
+  // Stiftstrich, Textfeld und Bild erstellen und mit "select" direkt verschieben
+  await page.keyboard.press('p'); await drag(page, 0, [[120, 440], [220, 440]]);
+  await context(150, 580); await pick('Textfeld einfügen'); await page.keyboard.type('Verschieb mich'); await page.keyboard.press('Control+Enter');
+  await context(350, 520); const [c] = await Promise.all([page.waitForEvent('filechooser'), item('Bild einfügen …').click()]);
+  await c.setFiles({ name: 'b.png', mimeType: 'image/png', buffer: png(40, 20, [20, 160, 60]) });
+  await page.waitForFunction(() => __app.history.state[0].annots.length === 3);
+  assert.ok(await page.locator('[data-act="tool:select"].on').count(), 'Bild-Einfügen aktiviert Auswählen');
+  await page.click('[data-act="tool:pan"]');
+  await page.click('[data-act="tool:select"]');
+  assert.ok(await page.locator('[data-act="tool:select"].on').count());
+  // Strich direkt anklicken und ziehen
+  await drag(page, 0, [[170, 440], [170, 480]]);
+  let a = await annots(page);
+  assert.ok(Math.abs(a[0].points[0][1] - 480) < 2, 'Strich direkt verschoben');
+
+  // Text direkt anklicken und ziehen
+  const tx = a[1].points[0][0] + 15, ty = a[1].points[0][1] + 10;
+  await drag(page, 0, [[tx, ty], [tx + 60, ty + 30]]);
+  a = await annots(page);
+  assert.ok(Math.abs(a[1].points[0][0] + 15 - (tx + 60)) < 2, 'Text direkt verschoben');
+
+  // Doppelklick auf Text öffnet Texteditor
+  const tscr = await toScreen(page, 0, a[1].points[0][0] + 15, a[1].points[0][1] + 10);
+  await page.mouse.dblclick(...tscr);
+  await page.waitForSelector('textarea.edit');
+  await page.keyboard.press('Escape');
+
+  // Bild direkt anklicken und ziehen
+  const mid = [(a[2].points[0][0] + a[2].points[2][0]) / 2, (a[2].points[0][1] + a[2].points[2][1]) / 2];
+  await drag(page, 0, [[mid[0], mid[1]], [mid[0] + 50, mid[1] + 40]]);
+  a = await annots(page);
+  const mid2 = [(a[2].points[0][0] + a[2].points[2][0]) / 2, (a[2].points[0][1] + a[2].points[2][1]) / 2];
+  assert.ok(Math.abs(mid2[0] - (mid[0] + 50)) < 2, 'Bild direkt verschoben');
+
+  // Aufziehen eines Auswahlrahmens auf leerer Fläche wählt mehrere Anmerkungen aus
+  await page.mouse.click(...await toScreen(page, 0, 50, 50));
+  await drag(page, 0, [[90, 450], [460, 660]]);
+  assert.ok((await page.evaluate(() => __app.tools.selection?.ids.length ?? 0)) >= 2, 'Rechteck-Auswahl wählt mehrere Objekte');
 });

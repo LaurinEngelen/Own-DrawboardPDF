@@ -10,7 +10,7 @@ export const SHORTCUTS = [
   ['Escape', 'escape', 'Auswahl aufheben / Menü schließen', 'Bearbeiten'],
   ['P', 'tool:pen', 'Stift', 'Werkzeuge'], ['H', 'tool:highlighter', 'Textmarker', 'Werkzeuge'], ['E', 'tool:eraser', 'Radierer', 'Werkzeuge'],
   ['L', 'tool:lasso', 'Lasso', 'Werkzeuge'], ['G', 'tool:line', 'Gerade (Shift: 15°-Raster)', 'Werkzeuge'], ['A', 'tool:arrow', 'Pfeil', 'Werkzeuge'],
-  ['R', 'tool:rect', 'Rechteck', 'Werkzeuge'], ['O', 'tool:ellipse', 'Ellipse', 'Werkzeuge'], ['T', 'tool:text', 'Text', 'Werkzeuge'], ['V', 'tool:pan', 'Hand / Verschieben', 'Werkzeuge'],
+  ['R', 'tool:rect', 'Rechteck', 'Werkzeuge'], ['O', 'tool:ellipse', 'Ellipse', 'Werkzeuge'], ['T', 'tool:text', 'Text', 'Werkzeuge'], ['V', 'tool:pan', 'Hand (Ansicht bewegen)', 'Werkzeuge'], ['S', 'tool:select', 'Auswählen / Verschieben', 'Werkzeuge'],
   ['[', 'thinner', 'Strich dünner', 'Werkzeuge'], [']', 'thicker', 'Strich dicker', 'Werkzeuge'], ['Q', 'radial', 'Radial-Menü am Mauszeiger', 'Werkzeuge'],
   ...Array.from({ length: 9 }, (_, i) => [String(i + 1), `fav:${i}`, `Favorit ${i + 1}`, 'Werkzeuge']),
   ['M', 'ruler', 'Lineal ein/aus', 'Lineal'], ['Shift+M', 'setsquare', 'Geodreieck/Winkelmesser ein/aus', 'Lineal'],

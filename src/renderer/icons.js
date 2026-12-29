@@ -1,0 +1,72 @@
+// Einheitliches Icon-Set: Lucide (ISC-Lizenz). Nur die hier importierten Dateien landen im Bundle.
+import open from 'lucide-static/icons/folder-open.svg';
+import save from 'lucide-static/icons/save.svg';
+import undo from 'lucide-static/icons/undo-2.svg';
+import redo from 'lucide-static/icons/redo-2.svg';
+import pen from 'lucide-static/icons/pen-line.svg';
+import highlighter from 'lucide-static/icons/highlighter.svg';
+import eraser from 'lucide-static/icons/eraser.svg';
+import lasso from 'lucide-static/icons/lasso.svg';
+import line from 'lucide-static/icons/slash.svg';
+import arrow from 'lucide-static/icons/move-up-right.svg';
+import rect from 'lucide-static/icons/square.svg';
+import ellipse from 'lucide-static/icons/circle.svg';
+import text from 'lucide-static/icons/type.svg';
+import pan from 'lucide-static/icons/hand.svg';
+import ruler from 'lucide-static/icons/ruler.svg';
+import setsquare from 'lucide-static/icons/triangle-right.svg';
+import reading from 'lucide-static/icons/contrast.svg';
+import moon from 'lucide-static/icons/moon.svg';
+import sun from 'lucide-static/icons/sun.svg';
+import plus from 'lucide-static/icons/plus.svg';
+import minus from 'lucide-static/icons/minus.svg';
+import close from 'lucide-static/icons/x.svg';
+import side from 'lucide-static/icons/panel-left.svg';
+import rotate from 'lucide-static/icons/rotate-cw.svg';
+import rotateL from 'lucide-static/icons/rotate-ccw.svg';
+import trash from 'lucide-static/icons/trash-2.svg';
+import copy from 'lucide-static/icons/copy.svg';
+import dup from 'lucide-static/icons/copy-plus.svg';
+import cut from 'lucide-static/icons/scissors.svg';
+import paste from 'lucide-static/icons/clipboard-paste.svg';
+import merge from 'lucide-static/icons/combine.svg';
+import split from 'lucide-static/icons/file-output.svg';
+import gear from 'lucide-static/icons/settings.svg';
+import help from 'lucide-static/icons/circle-question-mark.svg';
+import star from 'lucide-static/icons/star.svg';
+import fit from 'lucide-static/icons/move-horizontal.svg';
+import zoomIn from 'lucide-static/icons/zoom-in.svg';
+import zoomOut from 'lucide-static/icons/zoom-out.svg';
+import library from 'lucide-static/icons/library.svg';
+import folder from 'lucide-static/icons/folder.svg';
+import folderPlus from 'lucide-static/icons/folder-plus.svg';
+import folders from 'lucide-static/icons/layout-grid.svg';
+import list from 'lucide-static/icons/list.svg';
+import search from 'lucide-static/icons/search.svg';
+import tag from 'lucide-static/icons/tag.svg';
+import file from 'lucide-static/icons/file-text.svg';
+import pageAdd from 'lucide-static/icons/file-plus.svg';
+import bold from 'lucide-static/icons/bold.svg';
+import italic from 'lucide-static/icons/italic.svg';
+import image from 'lucide-static/icons/image.svg';
+import selectAnnots from 'lucide-static/icons/square-dashed-mouse-pointer.svg';
+import selectText from 'lucide-static/icons/scan-text.svg';
+import margins from 'lucide-static/icons/expand.svg';
+import right from 'lucide-static/icons/chevron-right.svg';
+import down from 'lucide-static/icons/chevron-down.svg';
+import check from 'lucide-static/icons/check.svg';
+import more from 'lucide-static/icons/ellipsis.svg';
+import bigger from 'lucide-static/icons/a-arrow-up.svg';
+import smaller from 'lucide-static/icons/a-arrow-down.svg';
+import notebook from 'lucide-static/icons/notebook-pen.svg';
+import pencil from 'lucide-static/icons/pencil.svg';
+import clock from 'lucide-static/icons/clock.svg';
+
+const RAW = {
+  open, save, undo, redo, pen, highlighter, eraser, lasso, line, arrow, rect, ellipse, text, pan, ruler, setsquare, reading, moon, sun, plus, minus, close, side, rotate, rotateL, trash, copy, dup, cut, paste, merge, split, gear, help, star, fit, zoomIn, zoomOut, library, folder, folderPlus, folders, list, search, tag, file, pageAdd, bold, italic, image, selectAnnots, selectText, margins, right, down, check, more, bigger, smaller, notebook, pencil, clock,
+};
+/** Strichstärke, Enden und Größe kommen einheitlich aus style.css (svg.i). */
+export const icon = (name) => {
+  const raw = RAW[name]; if (!raw) throw new Error(`Unbekanntes Icon: ${name}`);
+  return `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${raw.slice(raw.indexOf('>', raw.indexOf('<svg')) + 1, raw.lastIndexOf('</svg>')).replace(/\s+/g, ' ')}</svg>`;
+};

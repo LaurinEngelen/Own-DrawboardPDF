@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self'">
+<link rel="icon" href="data:,">
+<title>PDF Annotator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav id="tabs" aria-label="Geöffnete PDFs"><div id="home"></div><div id="tablist" role="tablist"></div><div id="tab-tools"></div><span class="grow"></span><div id="app-tools"></div></nav>
+<div id="workspace">
+  <header id="bar"></header>
+  <main>
+    <aside id="side"><div id="sidebar-actions"></div><div id="thumbs"></div></aside>
+    <section id="view">
+      <div id="scroller"><div id="stage"></div></div>
+      <canvas id="live"></canvas>
+      <svg id="overlay"></svg>
+      <div id="selbar" hidden></div>
+      <div id="favs" hidden></div>
+    </section>
+  </main>
+  <footer id="status"><span id="st-page"></span><span id="st-info"></span><span id="st-mem"></span></footer>
+  <section id="library" aria-label="Start und Bibliothek"></section>
+</div>
+<div id="radial" hidden></div>
+<div id="toast" role="status" hidden></div>
+<input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
+<input id="folder" type="file" webkitdirectory multiple hidden>
+<input id="image" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

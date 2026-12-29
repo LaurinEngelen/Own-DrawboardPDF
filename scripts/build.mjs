@@ -1,0 +1,12 @@
+import { build } from 'esbuild';
+import { cp, mkdir, rm } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
+await rm(at('dist'), { recursive: true, force: true });
+await mkdir(at('dist/pdfjs'), { recursive: true });
+await build({ entryPoints: [at('src/renderer/app.js')], bundle: true, format: 'esm', target: 'chrome140', minify: true, outfile: at('dist/app.js'), logLevel: 'warning', external: ['node:*'], loader: { '.svg': 'text' } });
+for (const f of ['index.html', 'style.css']) await cp(at('src/renderer/' + f), at('dist/' + f));
+await cp(at('node_modules/pdfjs-dist/build/pdf.worker.min.mjs'), at('dist/pdfjs/pdf.worker.mjs'));
+for (const d of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) await cp(at('node_modules/pdfjs-dist/' + d), at('dist/pdfjs/' + d), { recursive: true });
+await cp(at('node_modules/pdfjs-dist/LICENSE'), at('dist/pdfjs/LICENSE'));
+await cp(at('node_modules/lucide-static/LICENSE'), at('dist/lucide-LICENSE'));
